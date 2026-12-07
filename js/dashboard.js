@@ -647,3 +647,4 @@ if (isAdmin) {
   await loadMemberDashboard();
 }
 );
+}
