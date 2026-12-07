@@ -4,17 +4,51 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Family Connect | Admin</title>
+  <title>Family Connect | Admin Dashboard</title>
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    .panel {
+      background: #0b1628;
+      border: 1px solid #334155;
+      padding: 17px;
+      border-radius: 15px;
+      margin-top: 16px;
+    }
+    .member-card {
+      padding: 14px;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      margin-top: 10px;
+    }
+    .member-card p {
+      color: #94a3b8;
+      font-size: 12px;
+      margin-top: 6px;
+      overflow-wrap: anywhere;
+    }
+    .member-card a { color: #60a5fa; }
+    .status { color: #93c5fd; font-size: 13px; }
+  </style>
 </head>
 <body>
   <main class="login-wrapper">
     <div class="login-card">
       <div class="logo">FC</div>
-      <p class="eyebrow">MAIN ADMIN</p>
-      <h1>Admin Dashboard</h1>
-      <p class="subtitle" id="welcome">Loading account...</p>
-      <div id="adminContent">Loading family information...</div>
+      <p class="eyebrow">MAIN ADMIN CONTROL</p>
+      <h1>Family Dashboard</h1>
+      <p class="subtitle" id="welcome">Loading admin...</p>
+
+      <section class="panel">
+        <h2>Family Members</h2>
+        <div id="adminContent">Loading members...</div>
+      </section>
+
+      <section class="panel">
+        <h2>Latest Shared Locations</h2>
+        <div id="locationContent">Loading locations...</div>
+      </section>
+
+      <button id="refreshDashboard">Refresh Dashboard</button>
       <button id="logoutBtn">Sign Out</button>
     </div>
   </main>
