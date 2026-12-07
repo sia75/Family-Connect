@@ -426,4 +426,217 @@ if ($("refreshDashboard")) {
   );
 }
 
-init();
+init(
+// ==================================
+// FAMILY CONNECT ADMIN PHOTO GALLERY
+// ==================================
+
+async function loadAdminGallery() {
+  const gallery = $("photoGallery");
+
+  gallery.replaceChildren();
+
+  const { data: photos, error } = await supabase
+    .from("photo_records")
+    .select("id, user_id, storage_path, created_at")
+    .order("created_at", { ascending: false })
+    .limit(50);
+
+  if (error) {
+    gallery.textContent = error.message;
+    return;
+  }
+
+  if (!photos.length) {
+    gallery.textContent = "No shared photos yet.";
+    return;
+  }
+
+  const { data: profiles } = await supabase
+    .from("profiles")
+    .select("id, display_name");
+
+  const names = new Map(
+    (profiles || []).map(p => [p.id, p.display_name])
+  );
+
+  gallery.style.display = "grid";
+  gallery.style.gridTemplateColumns =
+    "repeat(auto-fit,minmax(130px,1fr))";
+  gallery.style.gap = "12px";
+
+  for (const photo of photos) {
+    const { data, error: urlError } = await supabase.storage
+      .from("family-photos")
+      .createSignedUrl(photo.storage_path, 60);
+
+    if (urlError || !data?.signedUrl) continue;
+
+    const card = document.createElement("div");
+    card.className = "member-card";
+
+    const img = document.createElement("img");
+    img.src = data.signedUrl;
+    img.alt = "Shared family photo";
+    img.loading = "lazy";
+    img.style.width = "100%";
+    img.style.borderRadius = "10px";
+    img.style.aspectRatio = "1";
+    img.style.objectFit = "cover";
+
+    const caption = document.createElement("p");
+    caption.textContent =
+      `${names.get(photo.user_id) || "Family Member"} · ` +
+      new Date(photo.created_at).toLocaleDateString();
+
+    card.append(img, caption);
+    gallery.append(card);
+  }
+}
+
+// ==================================
+// INTERACTIVE FAMILY LOCATION MAP
+// ==================================
+
+let familyMap = null;
+let familyMarkers = [];
+
+function initFamilyMap() {
+  if (!window.L || !$("familyMap")) return;
+
+  familyMap = L.map("familyMap").setView([23.8103, 90.4125], 6);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 19
+  }).addTo(familyMap);
+
+  loadAdminMap();
+}
+
+async function loadAdminMap() {
+  if (!familyMap) return;
+
+  const [locationsResult, settingsResult, profilesResult] =
+    await Promise.all([
+      supabase.from("location_updates")
+        .select("user_id, latitude, longitude, recorded_at")
+        .order("recorded_at", { ascending: false })
+        .limit(200),
+
+      supabase.from("share_settings")
+        .select("user_id, location_enabled"),
+
+      supabase.from("profiles")
+        .select("id, display_name")
+    ]);
+
+  const { data: locations, error } = locationsResult;
+
+  if (error) {
+    $("mapStatus").textContent = error.message;
+    return;
+  }
+
+  const settings = new Map(
+    (settingsResult.data || []).map(s => [s.user_id, s])
+  );
+
+  const profiles = new Map(
+    (profilesResult.data || []).map(p => [p.id, p])
+  );
+
+  familyMarkers.forEach(marker => familyMap.removeLayer(marker));
+  familyMarkers = [];
+
+  const latest = new Map();
+
+  (locations || []).forEach(location => {
+    if (!latest.has(location.user_id)) {
+      latest.set(location.user_id, location);
+    }
+  });
+
+  latest.forEach((item, userId) => {
+    if (!settings.get(userId)?.location_enabled) return;
+
+    const profile = profiles.get(userId);
+    const name = profile?.display_name || "Family Member";
+
+    const marker = L.marker([
+      item.latitude,
+      item.longitude
+    ]).addTo(familyMap);
+
+    marker.bindPopup(
+      `${name}<br>Updated: ${
+        new Date(item.recorded_at).toLocaleString()
+      }`
+    );
+
+    familyMarkers.push(marker);
+  });
+
+  if (familyMarkers.length) {
+    const group = L.featureGroup(familyMarkers);
+    familyMap.fitBounds(group.getBounds(), { padding: [30, 30] });
+    $("mapStatus").textContent =
+      `${familyMarkers.length} currently shared location(s).`;
+  } else {
+    $("mapStatus").textContent =
+      "No family members are currently sharing location.";
+  }
+}
+
+// ==================================
+// ADMIN REALTIME UPDATES
+// ==================================
+
+function setupAdminRealtime() {
+  const channel = supabase
+    .channel("family-connect-admin-updates")
+
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "profiles" },
+      () => refreshAdminData()
+    )
+
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "share_settings" },
+      () => refreshAdminData()
+    )
+
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "location_updates" },
+      () => refreshAdminData()
+    )
+
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "photo_records" },
+      () => refreshAdminData()
+    )
+
+    .subscribe(status => {
+      $("realtimeStatus").textContent =
+        `Realtime status: ${status}`;
+    });
+
+  return channel;
+}
+
+let refreshTimer;
+
+function refreshAdminData() {
+  clearTimeout(refreshTimer);
+
+  refreshTimer = setTimeout(async () => {
+    await loadAdminDashboard();
+    await loadAdminGallery();
+    await loadAdminMap();
+  }, 800);
+}
+);
