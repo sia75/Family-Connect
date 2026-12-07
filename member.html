@@ -4,8 +4,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Family Connect | Member</title>
+  <title>Family Connect | Member Space</title>
   <link rel="stylesheet" href="css/style.css">
+  <style>
+    .panel {
+      background: #0b1628;
+      border: 1px solid #334155;
+      padding: 18px;
+      border-radius: 15px;
+      margin-top: 16px;
+    }
+    .panel h2 { font-size: 17px; margin-bottom: 12px; }
+    .panel button { margin-top: 12px; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 14px;
+      color: #cbd5e1;
+      font-size: 14px;
+    }
+    .toggle-row input { width: 20px; }
+    video {
+      width: 100%;
+      background: #020617;
+      border-radius: 12px;
+      margin-top: 12px;
+    }
+    .status { color: #93c5fd; font-size: 13px; margin-top: 10px; }
+  </style>
 </head>
 <body>
   <main class="login-wrapper">
@@ -14,12 +42,53 @@
       <p class="eyebrow">FAMILY MEMBER</p>
       <h1>My Family Space</h1>
       <p class="subtitle" id="welcome">Loading account...</p>
-      <div id="memberContent">
-        Camera and location sharing controls will appear here.
-      </div>
+
+      <section class="panel">
+        <h2>Privacy & Sharing</h2>
+
+        <label class="toggle-row">
+          Location Sharing
+          <input type="checkbox" id="locationConsent">
+        </label>
+
+        <label class="toggle-row">
+          Camera Sharing
+          <input type="checkbox" id="cameraConsent">
+        </label>
+
+        <p class="status" id="shareStatus">
+          Sharing is off until you choose to enable it.
+        </p>
+      </section>
+
+      <section class="panel">
+        <h2>My Camera</h2>
+        <p class="subtitle">
+          Camera preview is visible on this device.
+          You control when it starts and stops.
+        </p>
+        <video id="cameraPreview" autoplay muted playsinline></video>
+        <button id="startCamera">Start Camera</button>
+        <button id="capturePhoto">Capture Photo</button>
+        <button id="stopCamera">Stop Camera</button>
+        <p class="status" id="cameraStatus"></p>
+      </section>
+
+      <section class="panel">
+        <h2>My Location</h2>
+        <p class="subtitle">
+          Share your GPS location with your family.
+          You can stop sharing anytime.
+        </p>
+        <button id="shareLocation">Share My Location</button>
+        <button id="stopLocation">Stop Location Sharing</button>
+        <p class="status" id="locationStatus"></p>
+      </section>
+
       <button id="logoutBtn">Sign Out</button>
     </div>
   </main>
+
   <script type="module" src="js/dashboard.js"></script>
 </body>
 </html>
