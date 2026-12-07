@@ -1,0 +1,25 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Family Connect | Member</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="login-wrapper">
+    <div class="login-card">
+      <div class="logo">FC</div>
+      <p class="eyebrow">FAMILY MEMBER</p>
+      <h1>My Family Space</h1>
+      <p class="subtitle" id="welcome">Loading account...</p>
+      <div id="memberContent">
+        Camera and location sharing controls will appear here.
+      </div>
+      <button id="logoutBtn">Sign Out</button>
+    </div>
+  </main>
+  <script type="module" src="js/dashboard.js"></script>
+</body>
+</html>

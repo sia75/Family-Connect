@@ -1,0 +1,132 @@
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: 'Inter', sans-serif;
+  background: #080f1e;
+  color: #f8fafc;
+  min-height: 100vh;
+}
+
+.login-wrapper {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 20% 20%, #17375a 0, transparent 35%),
+    radial-gradient(circle at 80% 80%, #31245d 0, transparent 35%),
+    #080f1e;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 430px;
+  padding: 42px 34px;
+  background: rgba(17, 29, 49, 0.94);
+  border: 1px solid #263953;
+  border-radius: 24px;
+  box-shadow: 0 25px 80px rgba(0,0,0,.35);
+}
+
+.logo {
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  color: #60a5fa;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+}
+
+h1 {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+
+.subtitle {
+  color: #94a3b8;
+  font-size: 14px;
+  line-height: 1.7;
+  margin-bottom: 30px;
+}
+
+label {
+  display: block;
+  margin: 18px 0 9px;
+  font-size: 13px;
+  color: #cbd5e1;
+}
+
+input {
+  width: 100%;
+  padding: 15px;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  background: #0b1628;
+  color: white;
+  outline: none;
+  font-size: 14px;
+}
+
+input:focus {
+  border-color: #60a5fa;
+}
+
+button {
+  width: 100%;
+  padding: 16px;
+  margin-top: 25px;
+  border: none;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+  color: white;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.error {
+  color: #f87171;
+  font-size: 13px;
+  margin-top: 15px;
+}
+
+.security-note {
+  text-align: center;
+  margin-top: 30px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+@media(max-width:480px) {
+  .login-card {
+    padding: 32px 23px;
+  }
+
+  h1 {
+    font-size: 27px;
+  }
+}
