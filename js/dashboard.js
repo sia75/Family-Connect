@@ -495,7 +495,7 @@ async function loadAdminDashboard() {
 
     $("adminContent").append(card);
   });
-
+}
   $("locationContent").replaceChildren();
 
   latestLocations.forEach((item, userId) => {
