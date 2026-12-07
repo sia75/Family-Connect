@@ -1,60 +1,95 @@
 
 import { supabase } from "./config.js";
 
+// ==================================
+// GLOBAL VARIABLES
+// ==================================
+
 const $ = (id) => document.getElementById(id);
 
 let currentUser = null;
+let isAdmin = false;
+
 let cameraStream = null;
 let locationWatchId = null;
 let lastLocationSent = 0;
 
+let adminChannel = null;
+let refreshTimer = null;
+
+let familyMap = null;
+let familyMarkers = [];
+
+// ==================================
+// INITIALIZE APPLICATION
+// ==================================
+
 async function init() {
-  const { data: { user }, error } = await supabase.auth.getUser();
+  try {
+    const { data: { user }, error } =
+      await supabase.auth.getUser();
 
-  if (error || !user) {
-    location.replace("index.html");
-    return;
-  }
+    if (error || !user) {
+      location.replace("index.html");
+      return;
+    }
 
-  currentUser = user;
+    currentUser = user;
 
-  const { data: profile, error: profileError } =
-    await supabase
-      .from("profiles")
-      .select("display_name, role")
-      .eq("id", user.id)
-      .single();
+    const { data: profile, error: profileError } =
+      await supabase
+        .from("profiles")
+        .select("display_name, role")
+        .eq("id", user.id)
+        .single();
 
-  if (profileError || !profile) {
-    alert("Profile could not be loaded.");
-    return;
-  }
+    if (profileError || !profile) {
+      alert("Profile could not be loaded: " +
+        (profileError?.message || "Unknown error"));
+      return;
+    }
 
-  const isAdmin = location.pathname.endsWith("dashboard.html");
+    isAdmin = location.pathname.endsWith("dashboard.html");
 
-  if (isAdmin && profile.role !== "admin") {
-    location.replace("member.html");
-    return;
-  }
+    if (isAdmin && profile.role !== "admin") {
+      location.replace("member.html");
+      return;
+    }
 
-  if (!isAdmin && profile.role === "admin") {
-    location.replace("dashboard.html");
-    return;
-  }
+    if (!isAdmin && profile.role === "admin") {
+      location.replace("dashboard.html");
+      return;
+    }
 
-  $("welcome").textContent =
-    `Welcome, ${profile.display_name}`;
+    if ($("welcome")) {
+      $("welcome").textContent =
+        `Welcome, ${profile.display_name || "Family Member"}`;
+    }
 
-  if (isAdmin) {
-    await loadAdminDashboard();
-  } else {
-    await loadMemberDashboard();
+    if (isAdmin) {
+      await loadAdminDashboard();
+      await loadAdminGallery();
+
+      initFamilyMap();
+
+      adminChannel = setupAdminRealtime();
+
+    } else {
+      await loadMemberDashboard();
+    }
+
+  } catch (error) {
+    console.error("Initialization error:", error);
+    alert("Application error: " + error.message);
   }
 }
 
+// ==================================
 // MEMBER DASHBOARD
+// ==================================
 
 async function loadMemberDashboard() {
+
   const { data: settings, error } = await supabase
     .from("share_settings")
     .select("*")
@@ -73,9 +108,12 @@ async function loadMemberDashboard() {
     "Your sharing preferences are loaded.";
 
   $("cameraConsent").addEventListener("change", async (event) => {
+
     const enabled = event.target.checked;
 
-    if (!enabled) stopCameraStream();
+    if (!enabled) {
+      stopCameraStream();
+    }
 
     const { error } = await supabase
       .from("share_settings")
@@ -92,9 +130,12 @@ async function loadMemberDashboard() {
   });
 
   $("locationConsent").addEventListener("change", async (event) => {
+
     const enabled = event.target.checked;
 
-    if (!enabled) stopLocationWatch();
+    if (!enabled) {
+      stopLocationWatch();
+    }
 
     const { error } = await supabase
       .from("share_settings")
@@ -118,9 +159,12 @@ async function loadMemberDashboard() {
   $("stopLocation").addEventListener("click", stopLocationSharing);
 }
 
-// CAMERA
+// ==================================
+// CAMERA FUNCTIONS
+// ==================================
 
 async function startCamera() {
+
   if (!$("cameraConsent").checked) {
     $("cameraStatus").textContent =
       "Enable camera consent first.";
@@ -128,23 +172,30 @@ async function startCamera() {
   }
 
   try {
+
     cameraStream = await navigator.mediaDevices.getUserMedia({
       video: { facingMode: "user" },
       audio: false
     });
 
     $("cameraPreview").srcObject = cameraStream;
+
     $("cameraStatus").textContent =
       "Camera is active on this device.";
+
   } catch (error) {
+
     $("cameraStatus").textContent =
       "Camera error: " + error.message;
   }
 }
 
 function stopCameraStream() {
+
   if (cameraStream) {
+
     cameraStream.getTracks().forEach(track => track.stop());
+
     cameraStream = null;
   }
 
@@ -158,26 +209,36 @@ function stopCameraStream() {
 }
 
 async function capturePhoto() {
+
   if (!cameraStream || !$("cameraConsent").checked) {
+
     $("cameraStatus").textContent =
       "Start the camera and enable consent first.";
+
     return;
   }
 
   const video = $("cameraPreview");
 
   if (!video.videoWidth) {
+
     $("cameraStatus").textContent =
       "Camera is not ready yet.";
+
     return;
   }
 
   const canvas = document.createElement("canvas");
+
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
 
   canvas.getContext("2d").drawImage(
-    video, 0, 0, canvas.width, canvas.height
+    video,
+    0,
+    0,
+    canvas.width,
+    canvas.height
   );
 
   const blob = await new Promise(resolve =>
@@ -185,7 +246,10 @@ async function capturePhoto() {
   );
 
   if (!blob) {
-    $("cameraStatus").textContent = "Photo capture failed.";
+
+    $("cameraStatus").textContent =
+      "Photo capture failed.";
+
     return;
   }
 
@@ -200,7 +264,10 @@ async function capturePhoto() {
     });
 
   if (uploadError) {
-    $("cameraStatus").textContent = uploadError.message;
+
+    $("cameraStatus").textContent =
+      uploadError.message;
+
     return;
   }
 
@@ -212,8 +279,11 @@ async function capturePhoto() {
     });
 
   if (recordError) {
+
     $("cameraStatus").textContent =
-      "Photo uploaded, but record failed: " + recordError.message;
+      "Photo uploaded, but record failed: " +
+      recordError.message;
+
     return;
   }
 
@@ -221,17 +291,22 @@ async function capturePhoto() {
     "Photo captured and securely saved.";
 }
 
-// LOCATION
+// ==================================
+// LOCATION FUNCTIONS
+// ==================================
 
 async function saveLocation(position) {
+
   const now = Date.now();
 
-  // Avoid sending an update more frequently than every 30 seconds.
-  if (now - lastLocationSent < 30000) return;
+  if (now - lastLocationSent < 30000) {
+    return;
+  }
 
   lastLocationSent = now;
 
-  const { latitude, longitude, accuracy } = position.coords;
+  const { latitude, longitude, accuracy } =
+    position.coords;
 
   const { error } = await supabase
     .from("location_updates")
@@ -243,37 +318,54 @@ async function saveLocation(position) {
     });
 
   if (error) {
-    $("locationStatus").textContent = error.message;
+
+    $("locationStatus").textContent =
+      error.message;
+
   } else {
+
     $("locationStatus").textContent =
       "Your location was shared successfully.";
   }
 }
 
 function startLocationSharing() {
+
   if (!$("locationConsent").checked) {
+
     $("locationStatus").textContent =
       "Enable location consent first.";
+
     return;
   }
 
   if (!navigator.geolocation) {
+
     $("locationStatus").textContent =
       "Geolocation is not supported.";
+
     return;
   }
 
-  if (locationWatchId !== null) return;
+  if (locationWatchId !== null) {
+    return;
+  }
 
   $("locationStatus").textContent =
     "Requesting location permission...";
 
   locationWatchId = navigator.geolocation.watchPosition(
+
     saveLocation,
+
     error => {
-      $("locationStatus").textContent = error.message;
+
+      $("locationStatus").textContent =
+        error.message;
+
       stopLocationWatch();
     },
+
     {
       enableHighAccuracy: true,
       maximumAge: 10000,
@@ -283,18 +375,23 @@ function startLocationSharing() {
 }
 
 function stopLocationWatch() {
+
   if (locationWatchId !== null) {
+
     navigator.geolocation.clearWatch(locationWatchId);
+
     locationWatchId = null;
   }
 
   if ($("locationStatus")) {
+
     $("locationStatus").textContent =
       "Location sharing stopped on this page.";
   }
 }
 
 async function stopLocationSharing() {
+
   stopLocationWatch();
 
   $("locationConsent").checked = false;
@@ -305,15 +402,21 @@ async function stopLocationSharing() {
     .eq("user_id", currentUser.id);
 
   if (error) {
-    $("locationStatus").textContent = error.message;
+
+    $("locationStatus").textContent =
+      error.message;
   }
 }
 
+// ==================================
 // ADMIN DASHBOARD
+// ==================================
 
 async function loadAdminDashboard() {
+
   const [profilesResult, settingsResult, locationsResult] =
     await Promise.all([
+
       supabase.from("profiles")
         .select("id, display_name, role"),
 
@@ -324,118 +427,134 @@ async function loadAdminDashboard() {
         .select("user_id, latitude, longitude, accuracy, recorded_at")
         .order("recorded_at", { ascending: false })
         .limit(100)
+
     ]);
 
-  const { data: profiles, error: profileError } = profilesResult;
-  const { data: settings, error: settingsError } = settingsResult;
-  const { data: locations, error: locationError } = locationsResult;
+  const { data: profiles, error: profileError } =
+    profilesResult;
+
+  const { data: settings, error: settingsError } =
+    settingsResult;
+
+  const { data: locations, error: locationError } =
+    locationsResult;
 
   if (profileError || settingsError || locationError) {
+
     $("adminContent").textContent =
       "Dashboard error: " +
       (profileError?.message ||
        settingsError?.message ||
        locationError?.message);
+
     return;
   }
 
   const settingsByUser = new Map(
-    settings.map(item => [item.user_id, item])
+    (settings || []).map(item => [item.user_id, item])
   );
 
   const latestLocations = new Map();
 
-  locations.forEach(item => {
+  (locations || []).forEach(item => {
+
     if (!latestLocations.has(item.user_id)) {
+
       latestLocations.set(item.user_id, item);
     }
   });
 
   $("adminContent").replaceChildren();
 
-  profiles.forEach(profile => {
+  (profiles || []).forEach(profile => {
+
     const setting = settingsByUser.get(profile.id);
 
     const card = document.createElement("div");
     card.className = "member-card";
 
     const name = document.createElement("strong");
-    name.textContent = profile.display_name;
+
+    name.textContent =
+      profile.display_name || "Family Member";
 
     const role = document.createElement("p");
     role.textContent = `Role: ${profile.role}`;
 
     const camera = document.createElement("p");
+
     camera.textContent =
       `Camera consent: ${setting?.camera_enabled ? "ON" : "OFF"}`;
 
     const gps = document.createElement("p");
+
     gps.textContent =
       `Location consent: ${setting?.location_enabled ? "ON" : "OFF"}`;
 
     card.append(name, role, camera, gps);
+
     $("adminContent").append(card);
   });
 
   $("locationContent").replaceChildren();
 
   latestLocations.forEach((item, userId) => {
+
     const profile = profiles.find(p => p.id === userId);
+
     const setting = settingsByUser.get(userId);
 
-    if (!setting?.location_enabled) return;
+    if (!setting?.location_enabled) {
+      return;
+    }
 
     const card = document.createElement("div");
     card.className = "member-card";
 
     const name = document.createElement("strong");
-    name.textContent = profile?.display_name || "Family Member";
+
+    name.textContent =
+      profile?.display_name || "Family Member";
 
     const map = document.createElement("a");
+
     map.href =
       `https://www.google.com/maps?q=${item.latitude},${item.longitude}`;
+
     map.target = "_blank";
     map.rel = "noopener noreferrer";
-    map.textContent = "Open shared location in Google Maps";
+
+    map.textContent =
+      "Open shared location in Google Maps";
 
     const time = document.createElement("p");
+
     time.textContent =
       `Last update: ${new Date(item.recorded_at).toLocaleString()}`;
 
     card.append(name, time, map);
+
     $("locationContent").append(card);
   });
 
   if (!$("locationContent").children.length) {
+
     $("locationContent").textContent =
       "No currently shared locations available.";
   }
 }
 
-$("logoutBtn").addEventListener("click", async () => {
-  stopCameraStream();
-  stopLocationWatch();
-  
-if (adminChannel) {
-  await supabase.removeChannel(adminChannel);
-}
-  await supabase.auth.signOut();
-  location.replace("index.html");
-});
-
-if ($("refreshDashboard")) {
-  $("refreshDashboard").addEventListener(
-    "click", loadAdminDashboard
-  );
-}
-
-init(
 // ==================================
-// FAMILY CONNECT ADMIN PHOTO GALLERY
+// ADMIN PHOTO GALLERY
 // ==================================
 
 async function loadAdminGallery() {
+
   const gallery = $("photoGallery");
+
+  if (!gallery) {
+    return;
+  }
 
   gallery.replaceChildren();
 
@@ -446,39 +565,57 @@ async function loadAdminGallery() {
     .limit(50);
 
   if (error) {
+
     gallery.textContent = error.message;
+
     return;
   }
 
-  if (!photos.length) {
+  if (!photos || !photos.length) {
+
     gallery.textContent = "No shared photos yet.";
+
     return;
   }
 
-  const { data: profiles } = await supabase
-    .from("profiles")
-    .select("id, display_name");
+  const { data: profiles, error: profileError } =
+    await supabase
+      .from("profiles")
+      .select("id, display_name");
+
+  if (profileError) {
+
+    gallery.textContent = profileError.message;
+
+    return;
+  }
 
   const names = new Map(
     (profiles || []).map(p => [p.id, p.display_name])
   );
 
   gallery.style.display = "grid";
+
   gallery.style.gridTemplateColumns =
     "repeat(auto-fit,minmax(130px,1fr))";
+
   gallery.style.gap = "12px";
 
   for (const photo of photos) {
+
     const { data, error: urlError } = await supabase.storage
       .from("family-photos")
-      .createSignedUrl(photo.storage_path, 60);
+      .createSignedUrl(photo.storage_path, 300);
 
-    if (urlError || !data?.signedUrl) continue;
+    if (urlError || !data?.signedUrl) {
+      continue;
+    }
 
     const card = document.createElement("div");
     card.className = "member-card";
 
     const img = document.createElement("img");
+
     img.src = data.signedUrl;
     img.alt = "Shared family photo";
     img.loading = "lazy";
@@ -488,11 +625,13 @@ async function loadAdminGallery() {
     img.style.objectFit = "cover";
 
     const caption = document.createElement("p");
+
     caption.textContent =
       `${names.get(photo.user_id) || "Family Member"} · ` +
       new Date(photo.created_at).toLocaleDateString();
 
     card.append(img, caption);
+
     gallery.append(card);
   }
 }
@@ -501,27 +640,53 @@ async function loadAdminGallery() {
 // INTERACTIVE FAMILY LOCATION MAP
 // ==================================
 
-let familyMap = null;
-let familyMarkers = [];
-
 function initFamilyMap() {
-  if (!window.L || !$("familyMap")) return;
 
-  familyMap = L.map("familyMap").setView([23.8103, 90.4125], 6);
+  if (!$("familyMap")) {
+    return;
+  }
 
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap contributors",
-    maxZoom: 19
-  }).addTo(familyMap);
+  if (!window.L) {
+
+    if ($("mapStatus")) {
+      $("mapStatus").textContent =
+        "Map library could not be loaded. Check the Leaflet script.";
+    }
+
+    return;
+  }
+
+  // Prevent creating the same map more than once.
+  if (familyMap) {
+    familyMap.invalidateSize();
+    return;
+  }
+
+  familyMap = L.map("familyMap").setView(
+    [23.8103, 90.4125],
+    6
+  );
+
+  L.tileLayer(
+    "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19
+    }
+  ).addTo(familyMap);
 
   loadAdminMap();
 }
 
 async function loadAdminMap() {
-  if (!familyMap) return;
+
+  if (!familyMap) {
+    return;
+  }
 
   const [locationsResult, settingsResult, profilesResult] =
     await Promise.all([
+
       supabase.from("location_updates")
         .select("user_id, latitude, longitude, recorded_at")
         .order("recorded_at", { ascending: false })
@@ -532,43 +697,73 @@ async function loadAdminMap() {
 
       supabase.from("profiles")
         .select("id, display_name")
+
     ]);
 
-  const { data: locations, error } = locationsResult;
+  const { data: locations, error: locationError } =
+    locationsResult;
 
-  if (error) {
-    $("mapStatus").textContent = error.message;
+  const { data: settings, error: settingsError } =
+    settingsResult;
+
+  const { data: profiles, error: profileError } =
+    profilesResult;
+
+  if (locationError || settingsError || profileError) {
+
+    $("mapStatus").textContent =
+      locationError?.message ||
+      settingsError?.message ||
+      profileError?.message;
+
     return;
   }
 
-  const settings = new Map(
-    (settingsResult.data || []).map(s => [s.user_id, s])
+  const settingsMap = new Map(
+    (settings || []).map(s => [s.user_id, s])
   );
 
-  const profiles = new Map(
-    (profilesResult.data || []).map(p => [p.id, p])
+  const profilesMap = new Map(
+    (profiles || []).map(p => [p.id, p])
   );
 
-  familyMarkers.forEach(marker => familyMap.removeLayer(marker));
+  familyMarkers.forEach(marker => {
+    familyMap.removeLayer(marker);
+  });
+
   familyMarkers = [];
 
   const latest = new Map();
 
-  (locations || []).forEach(location => {
-    if (!latest.has(location.user_id)) {
-      latest.set(location.user_id, location);
+  (locations || []).forEach(item => {
+
+    if (!latest.has(item.user_id)) {
+      latest.set(item.user_id, item);
     }
   });
 
   latest.forEach((item, userId) => {
-    if (!settings.get(userId)?.location_enabled) return;
 
-    const profile = profiles.get(userId);
-    const name = profile?.display_name || "Family Member";
+    if (!settingsMap.get(userId)?.location_enabled) {
+      return;
+    }
+
+    const latitude = Number(item.latitude);
+    const longitude = Number(item.longitude);
+
+    if (!Number.isFinite(latitude) ||
+        !Number.isFinite(longitude)) {
+      return;
+    }
+
+    const profile = profilesMap.get(userId);
+
+    const name =
+      profile?.display_name || "Family Member";
 
     const marker = L.marker([
-      item.latitude,
-      item.longitude
+      latitude,
+      longitude
     ]).addTo(familyMap);
 
     marker.bindPopup(
@@ -581,14 +776,24 @@ async function loadAdminMap() {
   });
 
   if (familyMarkers.length) {
+
     const group = L.featureGroup(familyMarkers);
-    familyMap.fitBounds(group.getBounds(), { padding: [30, 30] });
+
+    familyMap.fitBounds(
+      group.getBounds(),
+      { padding: [30, 30] }
+    );
+
     $("mapStatus").textContent =
       `${familyMarkers.length} currently shared location(s).`;
+
   } else {
+
     $("mapStatus").textContent =
       "No family members are currently sharing location.";
   }
+
+  familyMap.invalidateSize();
 }
 
 // ==================================
@@ -596,6 +801,7 @@ async function loadAdminMap() {
 // ==================================
 
 function setupAdminRealtime() {
+
   const channel = supabase
     .channel("family-connect-admin-updates")
 
@@ -624,27 +830,83 @@ function setupAdminRealtime() {
     )
 
     .subscribe(status => {
-      $("realtimeStatus").textContent =
-        `Realtime status: ${status}`;
+
+      if ($("realtimeStatus")) {
+
+        $("realtimeStatus").textContent =
+          `Realtime status: ${status}`;
+      }
     });
 
   return channel;
 }
 
-let refreshTimer;
+// ==================================
+// REFRESH ADMIN DATA
+// ==================================
 
 function refreshAdminData() {
+
   clearTimeout(refreshTimer);
 
   refreshTimer = setTimeout(async () => {
-   
-if (isAdmin) {
-  await loadAdminDashboard();
-  await loadAdminGallery();
-  initFamilyMap();
-  setupAdminRealtime();
-} else {
-  await loadMemberDashboard();
+
+    if (!isAdmin) {
+      return;
+    }
+
+    try {
+
+      await loadAdminDashboard();
+      await loadAdminGallery();
+      await loadAdminMap();
+
+    } catch (error) {
+
+      console.error("Refresh error:", error);
+    }
+
+  }, 500);
 }
-);
+
+// ==================================
+// LOGOUT
+// ==================================
+
+if ($("logoutBtn")) {
+
+  $("logoutBtn").addEventListener("click", async () => {
+
+    stopCameraStream();
+    stopLocationWatch();
+
+    if (adminChannel) {
+
+      await supabase.removeChannel(adminChannel);
+
+      adminChannel = null;
+    }
+
+    await supabase.auth.signOut();
+
+    location.replace("index.html");
+  });
 }
+
+// ==================================
+// MANUAL DASHBOARD REFRESH
+// ==================================
+
+if ($("refreshDashboard")) {
+
+  $("refreshDashboard").addEventListener(
+    "click",
+    refreshAdminData
+  );
+}
+
+// ==================================
+// START APPLICATION
+// ==================================
+
+init();
