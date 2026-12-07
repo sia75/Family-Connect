@@ -634,9 +634,13 @@ function refreshAdminData() {
   clearTimeout(refreshTimer);
 
   refreshTimer = setTimeout(async () => {
-    await loadAdminDashboard();
-    await loadAdminGallery();
-    await loadAdminMap();
-  }, 800);
+   
+if (isAdmin) {
+  await loadAdminDashboard();
+  await loadAdminGallery();
+  initFamilyMap();
+  setupAdminRealtime();
+} else {
+  await loadMemberDashboard();
 }
 );
