@@ -415,7 +415,10 @@ async function loadAdminDashboard() {
 $("logoutBtn").addEventListener("click", async () => {
   stopCameraStream();
   stopLocationWatch();
-
+  
+if (adminChannel) {
+  await supabase.removeChannel(adminChannel);
+}
   await supabase.auth.signOut();
   location.replace("index.html");
 });
